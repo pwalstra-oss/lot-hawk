@@ -207,7 +207,7 @@ async function flush(){if(!API||busy||!queue.length){state();return}busy=true;
   busy=false;state()}
 function state(){$("saveState").textContent=!API?"Not connected: saving on this phone":queue.length?`${queue.length} waiting for signal`:"Saved to the sheet"}
 async function pull(){if(!API)return state();try{const r=await fetch(`${API}?k=${encodeURIComponent(KEY)}&date=${TODAY}`);const j=await r.json();
-  if(Array.isArray(j.fleet))fleet=j.fleet;if(Array.isArray(j.scans)){const pend=new Set(queue.filter(q=>q.op==="add").map(q=>q.scan.id));const ids=new Set(j.scans.map(s=>s.id));scans=j.scans.concat(scans.filter(s=>pend.has(s.id)&&!ids.has(s.id)));saveLocal()}
+  if(Array.isArray(j.fleet))fleet=j.fleet;if(Array.isArray(j.scans)){const pend=new Set(queue.filter(q=>q.op==="add").map(q=>q.scan.id));j.scans.forEach(s=>{if(s.at)s.time=new Date(s.at).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})});const ids=new Set(j.scans.map(s=>s.id));scans=j.scans.concat(scans.filter(s=>pend.has(s.id)&&!ids.has(s.id)));saveLocal()}
   render()}catch(e){}state()}
 window.addEventListener("online",flush);setInterval(flush,15000);
 render();pull();flush();
