@@ -85,10 +85,12 @@ h2 small{font:400 13px Inter,sans-serif;color:var(--mute)}
     <button class="pill" type="button" data-z="2" aria-pressed="true">2x</button>
     <button class="pill" type="button" data-z="3" aria-pressed="false">3x</button>
     <button class="pill" type="button" id="torch" aria-pressed="false" hidden>Light</button>
+    <button class="pill" type="button" id="photo">Photo</button>
   </div>
+  <input type="file" id="file" accept="image/*" capture="environment" hidden>
   <div class="start" id="start">
     <button type="button" id="go">Start scanning</button>
-    <p id="startP">Opens the back camera at 2x. Point the box at the dot square on the windshield or the door sticker; it beeps when it reads.</p>
+    <p id="startP">Opens the back camera at 2x. Point the box at the dot square on the windshield or the door sticker; it beeps when it reads. Outside in the sun: shade the glass with your hand, or tap Photo.</p>
   </div>
 </section>
 <main><div class="wrap">
@@ -157,6 +159,7 @@ $("go").addEventListener("click",async()=>{
     vid.srcObject=st;track=st.getVideoTracks()[0];await vid.play();$("start").style.display="none";
     const caps=track.getCapabilities?track.getCapabilities():{};if(caps.torch)$("torch").hidden=false;
     try{await track.applyConstraints({advanced:[{focusMode:"continuous"}]})}catch(e){}
+    try{await track.applyConstraints({advanced:[{exposureMode:"continuous",pointsOfInterest:[{x:.5,y:.5}]}]})}catch(e){}
     setZoom(2);running=true;loop()}
   catch(e){$("startP").innerHTML=`<span class="err">Camera blocked.</span> Allow camera for this site in Settings, then reload.`}
 });
@@ -167,19 +170,75 @@ function boxRegion(){
   const cover=Math.max(el.width/vw,el.height/vh)*(hwZoom?1:zoom);
   const s=Math.round(bx.width/cover*1.25);
   return {x:Math.max(0,Math.round(vw/2-s/2)),y:Math.max(0,Math.round(vh/2-s/2)),s:Math.min(s,vw,vh)}}
-function decodeRegion(r,inv){
-  const out=Math.max(240,Math.min(560,r.s*(r.s<300?2:1)));cv.width=out;cv.height=out;
-  cx.drawImage(vid,r.x,r.y,r.s,r.s,0,0,out,out);const d=cx.getImageData(0,0,out,out).data,n=out*out,L=new Uint8ClampedArray(n);
-  for(let i=0;i<n;i++){const v=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8;L[i]=inv?255-v:v}
-  const bmp=new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(L,out,out)));
+/* Outside, the camera exposes for the bright lot, so the dots sit in a dark, washed-out patch with glare on top.
+   stretch() spreads the crop's own darkest..brightest (1st..99th percentile) over 0..255, which pulls the dots
+   back out of the murk and clips small glare spots. Every frame tries stretched + inverted, then a rotating extra. */
+function lumOf(src,x,y,w,h,out){const W=Math.round(out*w/Math.max(w,h)),H=Math.round(out*h/Math.max(w,h));cv.width=W;cv.height=H;
+  cx.imageSmoothingQuality="high";cx.drawImage(src,x,y,w,h,0,0,W,H);const d=cx.getImageData(0,0,W,H).data,n=W*H,L=new Uint8ClampedArray(n);
+  for(let i=0;i<n;i++)L[i]=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8;return {L,W,H}}
+function stretch(L){const h=new Uint32Array(256);for(let i=0;i<L.length;i++)h[L[i]]++;
+  let lo=0,hi=255,a=0;const c=L.length*.01;while(lo<255&&(a+=h[lo])<c)lo++;a=0;while(hi>0&&(a+=h[hi])<c)hi--;
+  if(hi-lo<8)return L;const k=255/(hi-lo),o=new Uint8ClampedArray(L.length);for(let i=0;i<L.length;i++)o[i]=(L[i]-lo)*k;return o}
+/* 5x5 box blur (separable): smooths sensor noise and dirt specks so the binarizer sees whole dots, not grain */
+function soften(L,W,H){const t=new Uint8ClampedArray(L.length),o=new Uint8ClampedArray(L.length);
+  for(let y=0;y<H;y++){const r=y*W;for(let x=0;x<W;x++){let s=0,n=0;for(let d=-2;d<=2;d++){const xx=x+d;if(xx>=0&&xx<W){s+=L[r+xx];n++}}t[r+x]=s/n}}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0,n=0;for(let d=-2;d<=2;d++){const yy=y+d;if(yy>=0&&yy<H){s+=t[yy*W+x];n++}}o[y*W+x]=s/n}return o}
+const invert=L=>{const o=new Uint8ClampedArray(L.length);for(let i=0;i<L.length;i++)o[i]=255-L[i];return o};
+function readLum(L,W,H,dmOnly){const bmp=new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(L,W,H)));
   try{return new Z.DataMatrixReader().decode(bmp,HINTS).getText()}catch(e){}
-  try{return multi.decodeWithState(bmp).getText()}catch(e){}
+  if(!dmOnly)try{return multi.decodeWithState(bmp).getText()}catch(e){}
   return null}
-let flip=false;
+/* one luminance crop -> the VIN or null, trying stretched (inverted first: windshield dots are light-on-dark) then raw */
+function readCrop(src,x,y,w,h,out,raw,dmOnly){const {L,W,H}=lumOf(src,x,y,w,h,out),S=stretch(L),B=stretch(soften(L,W,H));
+  for(const T of raw?[invert(B),invert(S),B,S,invert(L),L]:[invert(B),invert(S),B,S]){const v=findVin(readLum(T,W,H,dmOnly));if(v)return v}return null}
+/* Forgiving aim: the code doesn't have to sit in the box. Mode 3 grabs a big area (2.6x the box), finds the busiest
+   patches (the dots) and reads a crop around each, so close-enough at any distance counts. */
+const area=document.createElement("canvas");
+function extra(r,m,out){const VW=vid.videoWidth,VH=vid.videoHeight,cen=f=>{const s=Math.min(Math.round(r.s*f),VW,VH);return [Math.max(0,Math.round(VW/2-s/2)),Math.max(0,Math.round(VH/2-s/2)),s]};
+  if(m===0){const [x,y,s]=cen(.65);return readCrop(vid,x,y,s,s,out(s),false,true)}
+  if(m===1){const [x,y,s]=cen(1.7);return readCrop(vid,x,y,s,s,out(s),false,true)}
+  if(m===2)return readCrop(vid,r.x,r.y,r.s,r.s,out(r.s),true,false);
+  const [ax,ay,as]=cen(2.6),k=Math.min(1,900/as);area.width=area.height=Math.round(as*k);area.getContext("2d").drawImage(vid,ax,ay,as,as,0,0,area.width,area.height);
+  for(const f of [.45,.3])for(const [hx,hy] of hotSpots(area,2)){const s=Math.round(area.width*f),x=Math.max(0,Math.min(area.width-s,Math.round(hx-s/2))),y=Math.max(0,Math.min(area.height-s,Math.round(hy-s/2)));
+    const v=readCrop(area,x,y,s,s,Math.max(300,Math.min(560,s*2)),false,true);if(v)return v}
+  return null}
+let frame=0,lastRead=Date.now();
 function loop(){if(!running)return;
-  if(vid.readyState>=2&&vid.videoWidth){flip=!flip;const r=boxRegion();const v=findVin(decodeRegion(r,flip));
-    if(v&&!(v===lastVin&&Date.now()-lastAt<6000)){lastVin=v;lastAt=Date.now();hit(v)}}
-  setTimeout(()=>requestAnimationFrame(loop),90)}
+  if(vid.readyState>=2&&vid.videoWidth&&!photoBusy){frame++;const r=boxRegion();
+    const out=s=>Math.max(240,Math.min(560,s*(s<300?2:1)));
+    let v=readCrop(vid,r.x,r.y,r.s,r.s,out(r.s),false,false);
+    /* rotating extra: tighter, wider, raw picture, then a hunt for the dots around the box */
+    if(!v)v=extra(r,frame%4,out);
+    if(v){lastRead=Date.now();if(!(v===lastVin&&Date.now()-lastAt<6000)){lastVin=v;lastAt=Date.now();hit(v)}}
+    else if(Date.now()-lastRead>5000&&!$("box").classList.contains("hit"))$("readT").textContent="Not reading? Wipe the glass with your thumb, shade it, or tap Photo"}
+  setTimeout(()=>requestAnimationFrame(loop),60)}
+
+/* ---------- Photo: the iPhone's own camera (HDR, full resolution, tap-to-focus) beats the video feed in sun ---------- */
+let photoBusy=false;
+/* ZXing's Data Matrix finder starts from the middle, so find busy spots (the dots) and crop centred on each. */
+function hotSpots(c0,max){const k=Math.min(1,600/Math.max(c0.width,c0.height)),c=document.createElement("canvas");c.width=Math.round(c0.width*k);c.height=Math.round(c0.height*k);
+  const g2=c.getContext("2d",{willReadFrequently:true});g2.drawImage(c0,0,0,c.width,c.height);
+  const w=c.width,h=c.height,d=g2.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<w*h;i++)g[i]=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8;
+  const B=8,bw=Math.floor(w/B),bh=Math.floor(h/B),s=new Float32Array(bw*bh);
+  for(let y=1;y<bh*B;y++)for(let x=1;x<bw*B;x++){const i=y*w+x;s[((y/B)|0)*bw+((x/B)|0)]+=Math.abs(g[i]-g[i-1])+Math.abs(g[i]-g[i-w])}
+  const t=new Float32Array(bw*bh);for(let by=1;by<bh-1;by++)for(let bx=1;bx<bw-1;bx++){let a=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)a+=s[(by+dy)*bw+bx+dx];t[by*bw+bx]=a}
+  const used=new Uint8Array(bw*bh),o=[];
+  for(let n=0;n<max;n++){let m=-1,mi=-1;for(let i=0;i<t.length;i++)if(!used[i]&&t[i]>m){m=t[i];mi=i}if(mi<0||m<=0)break;
+    const bx=mi%bw,by=(mi/bw)|0;o.push([(bx+.5)*B/k,(by+.5)*B/k]);for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const yy=by+dy,xx=bx+dx;if(yy>=0&&yy<bh&&xx>=0&&xx<bw)used[yy*bw+xx]=1}}
+  return o}
+async function readPhoto(c0){const W=c0.width,H=c0.height,M=Math.min(W,H),tick=()=>new Promise(r=>setTimeout(r,0));
+  let v=readCrop(c0,0,0,W,H,1200,true,false);if(v)return v;
+  const spots=[[W/2,H/2]].concat(hotSpots(c0,16));let i=0;
+  for(const f of [.22,.14,.31])for(const [x0,y0] of spots){const s=Math.round(M*f),x=Math.max(0,Math.min(W-s,Math.round(x0-s/2))),y=Math.max(0,Math.min(H-s,Math.round(y0-s/2)));
+    v=readCrop(c0,x,y,s,s,Math.max(360,Math.min(720,s*(s<360?2:1))),true,true);if(v)return v;if(++i%4===0){$("readT").textContent=`Reading photo… ${Math.round(100*i/(spots.length*3))}%`;await tick()}}
+  return null}
+$("photo").addEventListener("click",()=>{$("file").value="";$("file").click()});
+$("file").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];if(!f||!Z)return;photoBusy=true;$("readT").textContent="Reading photo…";
+  try{const bmp=await createImageBitmap(f),k=Math.min(1,2400/Math.max(bmp.width,bmp.height)),c0=document.createElement("canvas");c0.width=Math.round(bmp.width*k);c0.height=Math.round(bmp.height*k);
+    c0.getContext("2d").drawImage(bmp,0,0,c0.width,c0.height);const v=await readPhoto(c0);
+    if(v){lastRead=Date.now();lastVin=v;lastAt=Date.now();hit(v)}else $("readT").textContent="Couldn't read that photo. Get closer, tilt the phone off the glare, try again"}
+  catch(err){$("readT").textContent="Couldn't open that photo. Try again"}
+  photoBusy=false});
 function beep(){try{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=1760;g.gain.value=.12;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.1)}catch(e){}try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}}
 function hit(v){beep();const b=$("box");b.classList.remove("hit");void b.offsetWidth;b.classList.add("hit");
   $("readT").textContent=`${v.slice(-6)} · ${describe(v)}`;setTimeout(()=>{b.classList.remove("hit");$("readT").textContent="Hold the dot square inside the box"},1400);addScan(v,"live")}
