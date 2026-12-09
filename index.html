@@ -99,7 +99,7 @@ h2 small{font:400 13px Inter,sans-serif;color:var(--mute)}
     <button class="btn" type="submit">Add</button>
   </form>
   <h2><span id="today">Today</span> <small id="saveState">Not connected</small></h2>
-  <form id="connect" hidden style="margin:8px 0 14px"><p class="d" style="color:#ff6b6b;font-weight:600">Not connected to the sheet. Paste your Lot Hawk link (from the text) here:</p><input id="connectIn" placeholder="Paste the Lot Hawk link" aria-label="Lot Hawk link"> <button type="submit">Connect</button></form>
+  <form id="connect" hidden style="margin:8px 0 14px"><p class="d" style="color:#ff6b6b;font-weight:600">Not connected to the sheet. Paste the Lot Hawk link from your text (the one ending in #k=…), not the Google Sheet link:</p><input id="connectIn" placeholder="Paste the Lot Hawk link" aria-label="Lot Hawk link"> <button type="submit">Connect</button></form>
   <div id="list"></div>
 </div></main>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
@@ -211,8 +211,8 @@ async function flush(){if(!API||busy||!queue.length){state();return}busy=true;
   busy=false;state()}
 let refused=false;
 function state(){const bad=!KEY||refused;$("connect").hidden=!bad;$("saveState").style.color=bad?"#ff6b6b":queue.length?"#f5b041":"";
-  $("saveState").textContent=bad?`NOT SAVING: ${queue.length} on this phone only`:queue.length?`${queue.length} waiting for signal`:"Saved to the sheet ✓"}
-$("connect").addEventListener("submit",e=>{e.preventDefault();const v=$("connectIn").value.trim(),m=v.match(/[#&?]k=([A-Za-z0-9]+)/)||v.match(/^([A-Za-z0-9]{20})$/);if(!m)return;
+  $("saveState").textContent=bad?`NOT SAVING: ${scans.length} on this phone only`:queue.length?`${queue.length} waiting for signal`:"Saved to the sheet ✓"}
+$("connect").addEventListener("submit",e=>{e.preventDefault();const v=$("connectIn").value.trim(),m=v.match(/[#&?]k=([A-Za-z0-9]+)/)||v.match(/^([A-Za-z0-9]{20})$/);if(!m){$("connectIn").value="";$("connectIn").placeholder="That's not the Lot Hawk link. Use the one from the text.";return}
   KEY=m[1];refused=false;try{localStorage.setItem("lw.k",KEY)}catch(_){}history.replaceState(null,"",location.pathname+"#k="+KEY);pull().then(flush)});
 async function pull(){if(!API)return state();try{const r=await fetch(`${API}?k=${encodeURIComponent(KEY)}&date=${TODAY}`);const j=await r.json();refused=j.error==="key";
   if(Array.isArray(j.fleet))fleet=j.fleet;if(Array.isArray(j.scans)){const onSheet=new Set(j.scans.map(s=>s.id)),queued=new Set(queue.filter(q=>q.op==="add").map(q=>q.scan.id));
