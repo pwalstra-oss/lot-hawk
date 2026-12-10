@@ -149,10 +149,16 @@ const HINTS=Z?new Map([[Z.DecodeHintType.TRY_HARDER,true],[Z.DecodeHintType.POSS
 const multi=Z?new Z.MultiFormatReader():null;if(multi)multi.setHints(HINTS);
 function setZoom(z){zoom=z;document.querySelectorAll("[data-z]").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.z===z)));
   const caps=track&&track.getCapabilities?track.getCapabilities():{};
-  if(caps.zoom){hwZoom=true;const zz=Math.min(caps.zoom.max,Math.max(caps.zoom.min,z));track.applyConstraints({advanced:[{zoom:zz}]}).catch(()=>{});vid.style.transform="none"}
+  if(caps.zoom){hwZoom=true;const zz=Math.min(caps.zoom.max,Math.max(caps.zoom.min,z));track.applyConstraints({advanced:[caps.torch?{zoom:zz,torch:torchOn}:{zoom:zz}]}).catch(()=>{});vid.style.transform="none"}
   else{hwZoom=false;vid.style.transform=`scale(${z})`}}
 $("ctl").addEventListener("click",e=>{const b=e.target.closest("[data-z]");if(b)setZoom(+b.dataset.z)});
-$("torch").addEventListener("click",async e=>{const on=e.currentTarget.getAttribute("aria-pressed")!=="true";try{await track.applyConstraints({advanced:[{torch:on}]});e.currentTarget.setAttribute("aria-pressed",String(on))}catch(_){}});
+/* Light on/off. 12/10 fix: e.currentTarget is null after the await, so the button never flipped to "on" and every tap
+   sent "on" again (the light could not be turned off). The button is held in a const; the state comes from the camera itself. */
+let torchOn=false;
+$("torch").addEventListener("click",async()=>{const btn=$("torch"),want=!torchOn;
+  try{await track.applyConstraints({advanced:[{torch:want}]})}catch(_){}
+  let now=want;try{const st=track.getSettings?track.getSettings():{};if(typeof st.torch==="boolean")now=st.torch}catch(_){}
+  torchOn=now;btn.setAttribute("aria-pressed",String(torchOn))});
 $("go").addEventListener("click",async()=>{
   try{audio=new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}
   if(!Z){$("startP").textContent="The scanner engine didn't load. Check signal and reload.";return}
