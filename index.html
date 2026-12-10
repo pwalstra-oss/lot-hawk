@@ -241,12 +241,12 @@ $("file").addEventListener("change",async e=>{const f=e.target.files&&e.target.f
   photoBusy=false});
 function beep(){try{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=1760;g.gain.value=.12;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.1)}catch(e){}try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}}
 function hit(v){beep();const b=$("box");b.classList.remove("hit");void b.offsetWidth;b.classList.add("hit");
-  $("readT").textContent=`${v.slice(-6)} · ${describe(v)}`;setTimeout(()=>{b.classList.remove("hit");$("readT").textContent="Hold the dot square inside the box"},1400);addScan(v,"live")}
+  $("readT").textContent=`${v.slice(-6)} · ${describe(v)}${fleet.length&&!pbFor(v)?" · NO BOARD":""}`;setTimeout(()=>{b.classList.remove("hit");$("readT").textContent="Hold the dot square inside the box"},1400);addScan(v,"live")}
 
 /* ---------- scans ---------- */
 function ticketHtml(s){const v=s.vin,full=v.length===17,pb=full?pbFor(v):fleet.find(u=>u.vin.endsWith(v));const dupe=scans.filter(x=>x.vin===v).length>1;
   const chips=[full?`<span class="chip ok">VIN checks out</span>`:`<span class="chip">Typed last ${v.length}</span>`,
-    pb?`<span class="chip">Production Board · ${esc(pb.cat)} · ${esc(pb.status)}</span>`:(fleet.length?`<span class="chip">Not on Production Board</span>`:""),
+    pb?`<span class="chip">${esc(pb.board||"Production Board")} · ${esc(pb.board==="Units Ready"?pb.status:pb.cat+" · "+pb.status)}</span>`:(fleet.length&&full?`<span class="chip bad">NO BOARD · not on Production Board or Units Ready</span>`:""),
     dupe?`<span class="chip bad">Already scanned today</span>`:""].join("");
   return `<div class="stub"><span>${esc(s.section)}</span><span>${esc(s.time)}</span></div><div class="tb"><div class="vin">${full?esc(v.slice(0,11))+"<b>"+esc(v.slice(11))+"</b>":"<b>"+esc(v)+"</b>"}</div><div class="car">${esc(full?describe(v):(pb?pb.car:"Partial VIN"))}</div><div class="chips">${chips}</div></div>`}
 function addScan(vin,how){const d=new Date();const s={id:TODAY+"_"+d.getTime(),vin,section,how,date:TODAY,time:d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}),at:d.getTime()};
@@ -259,7 +259,7 @@ function render(){$("count").textContent=new Set(scans.map(s=>s.vin)).size;
   if(!scans.length){$("list").innerHTML=`<p class="d">Nothing scanned yet today.</p>`;return}
   const c={};scans.forEach(s=>c[s.vin]=(c[s.vin]||0)+1);
   $("list").innerHTML=SECTIONS.filter(x=>scans.some(s=>s.section===x)).map(x=>{const rows=scans.filter(s=>s.section===x).sort((a,b)=>b.at-a.at).map(s=>{const pb=s.vin.length===17?pbFor(s.vin):null;
-    return `<li><span class="six">${esc(s.vin.slice(-6))}</span><span class="d">${esc(s.vin.length===17?describe(s.vin):"Typed")}${pb?" · "+esc(pb.status):""} · ${esc(s.time)}${c[s.vin]>1?' · <span class="dup">twice</span>':""}</span><button class="x" type="button" aria-label="Remove ${esc(s.vin)}" data-id="${esc(s.id)}">×</button></li>`}).join("");
+    return `<li><span class="six">${esc(s.vin.slice(-6))}</span><span class="d">${esc(s.vin.length===17?describe(s.vin):"Typed")}${pb?" · "+esc(pb.status):(fleet.length&&s.vin.length===17?' · <span class="dup">NO BOARD</span>':"")} · ${esc(s.time)}${c[s.vin]>1?' · <span class="dup">twice</span>':""}</span><button class="x" type="button" aria-label="Remove ${esc(s.vin)}" data-id="${esc(s.id)}">×</button></li>`}).join("");
     return `<p class="sec">${esc(x)} · ${scans.filter(s=>s.section===x).length}</p><ul class="list">${rows}</ul>`}).join("")}
 
 /* ---------- sync with the Google Sheet (Apps Script) ---------- */
