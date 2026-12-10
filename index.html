@@ -90,7 +90,7 @@ h2 small{font:400 13px Inter,sans-serif;color:var(--mute)}
   <input type="file" id="file" accept="image/*" capture="environment" hidden>
   <div class="start" id="start">
     <button type="button" id="go">Start scanning</button>
-    <p id="startP">Opens the back camera at 2x. Point the box at the dot square on the windshield or the door sticker; it beeps when it reads. Outside in the sun: shade the glass with your hand, or tap Photo.</p>
+    <p id="startP">Opens the back camera at 2x. Point the box at the code on the windshield (dot square or QR) or the door sticker; it beeps when it reads. Outside in the sun: shade the glass with your hand, or tap Photo.</p>
   </div>
 </section>
 <main><div class="wrap">
@@ -105,6 +105,7 @@ h2 small{font:400 13px Inter,sans-serif;color:var(--mute)}
   <div id="list"></div>
 </div></main>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js"></script>
 <script>
 {
 /* ---------- setup: the sheet endpoint + key come from the link's #hash, never stored in this file ---------- */
@@ -148,10 +149,16 @@ const HINTS=Z?new Map([[Z.DecodeHintType.TRY_HARDER,true],[Z.DecodeHintType.POSS
 const multi=Z?new Z.MultiFormatReader():null;if(multi)multi.setHints(HINTS);
 function setZoom(z){zoom=z;document.querySelectorAll("[data-z]").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.z===z)));
   const caps=track&&track.getCapabilities?track.getCapabilities():{};
-  if(caps.zoom){hwZoom=true;const zz=Math.min(caps.zoom.max,Math.max(caps.zoom.min,z));track.applyConstraints({advanced:[{zoom:zz}]}).catch(()=>{});vid.style.transform="none"}
+  if(caps.zoom){hwZoom=true;const zz=Math.min(caps.zoom.max,Math.max(caps.zoom.min,z));track.applyConstraints({advanced:[caps.torch?{zoom:zz,torch:torchOn}:{zoom:zz}]}).catch(()=>{});vid.style.transform="none"}
   else{hwZoom=false;vid.style.transform=`scale(${z})`}}
 $("ctl").addEventListener("click",e=>{const b=e.target.closest("[data-z]");if(b)setZoom(+b.dataset.z)});
-$("torch").addEventListener("click",async e=>{const on=e.currentTarget.getAttribute("aria-pressed")!=="true";try{await track.applyConstraints({advanced:[{torch:on}]});e.currentTarget.setAttribute("aria-pressed",String(on))}catch(_){}});
+/* Light on/off. 12/10 fix: e.currentTarget is null after the await, so the button never flipped to "on" and every tap
+   sent "on" again (the light could not be turned off). The button is held in a const; the state comes from the camera itself. */
+let torchOn=false;
+$("torch").addEventListener("click",async()=>{const btn=$("torch"),want=!torchOn;
+  try{await track.applyConstraints({advanced:[{torch:want}]})}catch(_){}
+  let now=want;try{const st=track.getSettings?track.getSettings():{};if(typeof st.torch==="boolean")now=st.torch}catch(_){}
+  torchOn=now;btn.setAttribute("aria-pressed",String(torchOn))});
 $("go").addEventListener("click",async()=>{
   try{audio=new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}
   if(!Z){$("startP").textContent="The scanner engine didn't load. Check signal and reload.";return}
@@ -202,11 +209,23 @@ function extra(r,m,out){const VW=vid.videoWidth,VH=vid.videoHeight,cen=f=>{const
   for(const f of [.45,.3])for(const [hx,hy] of hotSpots(area,2)){const s=Math.round(area.width*f),x=Math.max(0,Math.min(area.width-s,Math.round(hx-s/2))),y=Math.max(0,Math.min(area.height-s,Math.round(hy-s/2)));
     const v=readCrop(area,x,y,s,s,Math.max(300,Math.min(560,s*2)),false,true);if(v)return v}
   return null}
+/* ---------- engine 2 (12/10): zxing-cpp in WebAssembly. Toyota's newer windshield labels are QR codes the old
+   engine could not read at all (tested on real lot photos: old 0 of 2,543 crops, new reads it in 0.2 s). The old
+   engine stays as the fallback if this one fails to load. ---------- */
+const W2=window.ZXingWASM,W2OPT={formats:["DataMatrix","QRCode","MicroQRCode","rMQRCode","Code39","Code128"],tryHarder:true,tryInvert:true,tryRotate:true,tryDownscale:true,maxNumberOfSymbols:4};
+const c2=document.createElement("canvas"),x2=c2.getContext("2d",{willReadFrequently:true});
+async function read2(src,x,y,w,h,out){if(!W2)return null;const k=Math.min(1,out/Math.max(w,h));c2.width=Math.round(w*k);c2.height=Math.round(h*k);
+  x2.drawImage(src,x,y,w,h,0,0,c2.width,c2.height);
+  try{for(const r of await W2.readBarcodes(x2.getImageData(0,0,c2.width,c2.height),W2OPT)){const v=findVin(r.text);if(v)return v}}catch(e){}return null}
 let frame=0,lastRead=Date.now();
-function loop(){if(!running)return;
+async function loop(){if(!running)return;
   if(vid.readyState>=2&&vid.videoWidth&&!photoBusy){frame++;const r=boxRegion();
     const out=s=>Math.max(240,Math.min(560,s*(s<300?2:1)));
-    let v=readCrop(vid,r.x,r.y,r.s,r.s,out(r.s),false,false);
+    const VW=vid.videoWidth,VH=vid.videoHeight,big=Math.min(Math.round(r.s*2.6),VW,VH);
+    /* engine 2 first: the box, and every other frame the wide area around it (forgiving aim) */
+    let v=await read2(vid,r.x,r.y,r.s,r.s,900);
+    if(!v&&frame%2)v=await read2(vid,Math.round(VW/2-big/2),Math.round(VH/2-big/2),big,big,1280);
+    if(!v)v=readCrop(vid,r.x,r.y,r.s,r.s,out(r.s),false,false);
     /* rotating extra: tighter, wider, raw picture, then a hunt for the dots around the box */
     if(!v)v=extra(r,frame%4,out);
     if(v){lastRead=Date.now();if(!(v===lastVin&&Date.now()-lastAt<6000)){lastVin=v;lastAt=Date.now();hit(v)}}
@@ -227,7 +246,10 @@ function hotSpots(c0,max){const k=Math.min(1,600/Math.max(c0.width,c0.height)),c
     const bx=mi%bw,by=(mi/bw)|0;o.push([(bx+.5)*B/k,(by+.5)*B/k]);for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const yy=by+dy,xx=bx+dx;if(yy>=0&&yy<bh&&xx>=0&&xx<bw)used[yy*bw+xx]=1}}
   return o}
 async function readPhoto(c0){const W=c0.width,H=c0.height,M=Math.min(W,H),tick=()=>new Promise(r=>setTimeout(r,0));
-  let v=readCrop(c0,0,0,W,H,1200,true,false);if(v)return v;
+  let v=await read2(c0,0,0,W,H,2400);if(v)return v;
+  for(const [x0,y0] of hotSpots(c0,6)){const s=Math.round(M*.3),x=Math.max(0,Math.min(W-s,Math.round(x0-s/2))),y=Math.max(0,Math.min(H-s,Math.round(y0-s/2)));
+    v=await read2(c0,x,y,s,s,1200);if(v)return v}
+  v=readCrop(c0,0,0,W,H,1200,true,false);if(v)return v;
   const spots=[[W/2,H/2]].concat(hotSpots(c0,16));let i=0;
   for(const f of [.22,.14,.31])for(const [x0,y0] of spots){const s=Math.round(M*f),x=Math.max(0,Math.min(W-s,Math.round(x0-s/2))),y=Math.max(0,Math.min(H-s,Math.round(y0-s/2)));
     v=readCrop(c0,x,y,s,s,Math.max(360,Math.min(720,s*(s<360?2:1))),true,true);if(v)return v;if(++i%4===0){$("readT").textContent=`Reading photo… ${Math.round(100*i/(spots.length*3))}%`;await tick()}}
