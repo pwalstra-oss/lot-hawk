@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0b0b">
+<title>Lot Hawk</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE  work tool, one hand, outdoors
+   IDEA   a valet ticket book with a viewfinder on top
+   PICTURE the live camera, zoomed, with an orange target box; tickets tear off below
+   COLOUR black, white, Whip orange #F15A22; green for a good read, red for problems
+   TYPE   Archivo 800 for VINs, Inter for text
+   LAYOUT viewfinder fills the top half, section tabs on it, ticket + list below */
+:root{--or:#F15A22;--ok:#36c26a;--bad:#ff5a47;--ink:#f2f2f2;--mute:#9a9a9a;--line:#262626;--card:#161616}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:#0b0b0b;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.vf{position:relative;height:min(56svh,520px);background:#000;overflow:hidden}
+.vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:center;transition:transform .2s}
+.vf .shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(transparent 0,transparent 1px);}
+.box{position:absolute;left:50%;top:50%;width:min(46vw,240px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:18px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none}
+.box::before,.box::after{content:"";position:absolute;inset:0;border-radius:18px;border:3px solid var(--or)}
+.box.hit::before{border-color:var(--ok)}
+.box.hit{animation:hit .5s ease-out}
+@keyframes hit{0%{transform:translate(-50%,-50%) scale(1.08)}100%{transform:translate(-50%,-50%) scale(1)}}
+@media (prefers-reduced-motion:reduce){.box.hit{animation:none}.vf video{transition:none}}
+.hud{position:absolute;left:0;right:0;top:0;padding:max(12px,env(safe-area-inset-top)) 14px 0;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.hud h1{font:800 22px/1 Archivo,sans-serif;margin:0;text-shadow:0 1px 6px #000}
+.hud .n{font:800 22px Archivo,sans-serif;color:var(--or);text-shadow:0 1px 6px #000}
+.ctl{position:absolute;left:0;right:0;bottom:0;padding:10px 14px;display:flex;gap:8px;align-items:center;justify-content:center}
+.pill{height:44px;min-width:56px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.55);color:#fff;font:600 15px Inter,sans-serif;backdrop-filter:blur(6px)}
+.pill[aria-pressed=true]{background:#fff;color:#000}
+.start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0b0b0b;padding:20px;text-align:center}
+.start button{height:72px;padding:0 34px;border:0;border-radius:18px;background:var(--or);color:#fff;font:800 22px Archivo,sans-serif;box-shadow:0 6px 0 #b8400f}
+.start p{color:var(--mute);margin:0;max-width:28em;font-size:14px}
+.read{position:absolute;left:14px;right:14px;bottom:62px;text-align:center;font-weight:600;font-size:14px;color:#fff;text-shadow:0 1px 6px #000}
+main{padding:14px 16px max(30px,env(safe-area-inset-bottom))}
+.wrap{max-width:560px;margin:0 auto}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.tabs button{height:44px;border-radius:10px;border:1px solid #333;background:#1b1b1b;color:#ddd;font:600 15px Inter,sans-serif}
+.tabs button[aria-pressed=true]{background:#fff;color:#000;border-color:#fff}
+.ticket{margin-top:12px;border-radius:16px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.ticket.pop{animation:pop .3s ease-out}
+@keyframes pop{from{transform:scale(.97);opacity:.5}to{transform:none;opacity:1}}
+.stub{display:flex;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:2px dashed var(--line);font-size:14px;color:var(--mute)}
+.tb{padding:12px 14px 14px}
+.vin{font:800 clamp(21px,6.6vw,28px)/1.1 Archivo,sans-serif;overflow-wrap:anywhere}
+.vin b{color:var(--or)}
+.car{font-size:16px;font-weight:600;margin-top:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.chip.ok{color:var(--ok);border-color:currentColor}.chip.bad{color:var(--bad);border-color:currentColor}
+.empty{padding:18px 14px;color:var(--mute);text-align:center}
+.manual{display:flex;gap:8px;margin-top:12px}
+.manual input{flex:1;height:44px;border-radius:10px;border:1px solid var(--line);background:#111;color:#fff;font:16px Inter,sans-serif;padding:0 12px;text-transform:uppercase}
+.manual input::placeholder{text-transform:none;color:#777}
+.btn{height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:#111;color:#fff;font:600 15px Inter,sans-serif}
+button:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+h2{font:800 19px/1.1 Archivo,sans-serif;margin:22px 0 6px;display:flex;justify-content:space-between;align-items:baseline}
+h2 small{font:400 13px Inter,sans-serif;color:var(--mute)}
+.sec{font:600 13px Inter,sans-serif;color:var(--mute);margin:12px 0 0}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.six{font:800 18px Archivo,sans-serif;white-space:nowrap}
+.d{font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+.x{width:44px;height:44px;border:0;background:none;color:var(--mute);font-size:22px}
+.dup{color:var(--bad);font-weight:600}
+.err{color:var(--bad)}
+</style>
+</head>
+<body>
+<section class="vf" id="vf">
+  <video id="vid" playsinline muted autoplay></video>
+  <div class="box" id="box"></div>
+  <div class="hud"><h1>Lot Hawk</h1><span class="n"><span id="count">0</span> cars</span></div>
+  <div class="read" id="readT">Hold the dot square inside the box</div>
+  <div class="ctl" id="ctl">
+    <button class="pill" type="button" data-z="1" aria-pressed="false">1x</button>
+    <button class="pill" type="button" data-z="2" aria-pressed="true">2x</button>
+    <button class="pill" type="button" data-z="3" aria-pressed="false">3x</button>
+    <button class="pill" type="button" id="torch" aria-pressed="false" hidden>Light</button>
+    <button class="pill" type="button" id="photo">Photo</button>
+  </div>
+  <input type="file" id="file" accept="image/*" capture="environment" hidden>
+  <div class="start" id="start">
+    <button type="button" id="go">Start scanning</button>
+    <p id="startP">Opens the back camera at 2x. Point the box at the code on the windshield (dot square or QR) or the door sticker; it beeps when it reads. Outside in the sun: shade the glass with your hand, or tap Photo.</p>
+  </div>
+</section>
+<main><div class="wrap">
+  <div class="tabs" id="tabs" role="group" aria-label="Section"></div>
+  <div class="ticket" id="ticket"><div class="empty">Scanned cars show here.</div></div>
+  <form class="manual" id="manual" autocomplete="off">
+    <input id="manualIn" maxlength="17" placeholder="Type a VIN or last 6" aria-label="Type a VIN">
+    <button class="btn" type="submit">Add</button>
+  </form>
+  <h2><span id="today">Today</span> <small id="saveState">Not connected</small></h2>
+  <form id="connect" hidden style="margin:8px 0 14px"><p class="d" style="color:#ff6b6b;font-weight:600">Not connected to the sheet. Paste the Lot Hawk link from your text (the one ending in #k=…), not the Google Sheet link:</p><input id="connectIn" placeholder="Paste the Lot Hawk link" aria-label="Lot Hawk link"> <button type="submit">Connect</button></form>
+  <div id="list"></div>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js"></script>
+<script>
+{
+/* ---------- setup: the sheet endpoint + key come from the link's #hash, never stored in this file ---------- */
+const P=new URLSearchParams(location.hash.slice(1));
+/* The sheet's web-app address is not secret (the key guards it), so it lives here and the shared link stays short: …/lot-hawk/#k=KEY */
+const SHEET_API="https://script.google.com/macros/s/AKfycbzACZsPwmt7VrUe-WAHfnNg9zbvGyzc6mJZ2IpkOVpWado7zLZYmfU31_w0g7xvY_0avA/exec";
+let API=P.get("api")||SHEET_API,KEY=P.get("k")||"";
+try{if(KEY){localStorage.setItem("lw.api",API);localStorage.setItem("lw.k",KEY)}else{API=localStorage.getItem("lw.api")||SHEET_API;KEY=localStorage.getItem("lw.k")||"";if(KEY)history.replaceState(null,"",location.pathname+"#k="+encodeURIComponent(KEY))}}catch(e){}
+const SECTIONS=["Lot 1","Lot 2","Shop","Inside"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad=n=>String(n).padStart(2,"0");const now=new Date();
+const TODAY=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+$("today").textContent=now.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+let section=SECTIONS[0];try{const s=localStorage.getItem("lw.section");if(SECTIONS.includes(s))section=s}catch(e){}
+let scans=[],fleet=[],queue=[];try{queue=JSON.parse(localStorage.getItem("lw.queue")||"[]");scans=JSON.parse(localStorage.getItem("lw."+TODAY)||"[]")}catch(e){}
+function saveLocal(){try{localStorage.setItem("lw."+TODAY,JSON.stringify(scans));localStorage.setItem("lw.queue",JSON.stringify(queue))}catch(e){}}
+function drawTabs(){$("tabs").innerHTML=SECTIONS.map(s=>`<button type="button" aria-pressed="${s===section}" data-s="${esc(s)}">${esc(s)}</button>`).join("")}
+$("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;section=b.dataset.s;try{localStorage.setItem("lw.section",section)}catch(_){}drawTabs()});drawTabs();
+
+/* ---------- VIN rules ---------- */
+const TR={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9},WT=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
+function checkOk(v){if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(v))return false;let s=0;for(let i=0;i<17;i++){const c=v[i];s+=(/\d/.test(c)?+c:TR[c])*WT[i]}const r=s%11;return v[8]===(r===10?"X":String(r))}
+const YR={J:2018,K:2019,L:2020,M:2021,N:2022,P:2023,R:2024,S:2025,T:2026,V:2027,W:2028};
+const MAKE={"5YJ":"Tesla","7SA":"Tesla","LRW":"Tesla","XP7":"Tesla","7G2":"Tesla"};
+const TESLA={"3":"Model 3","Y":"Model Y","S":"Model S","X":"Model X","C":"Cybertruck"};
+function toyota(v){const w=v.slice(0,3),m=v.slice(3,8);
+  if(w==="7MU")return"Corolla Cross";if(w==="2T3"||w==="JTM"||w==="4T3"&&m.startsWith("R"))return"RAV4";if(w==="5TD")return"Sienna";
+  if(w==="5YF"||w==="JTD"||w==="JTN"||w==="2T1")return"Corolla";if(w==="4T1"||w==="4T4")return"Camry";return""}
+function describe(v){const w=v.slice(0,3),yr=YR[v[9]]||"";
+  if(MAKE[w])return [yr,"Tesla",TESLA[v[3]]||""].filter(Boolean).join(" ");
+  if(/^(4T|5T|5YF|2T|JT|7MU)/.test(v))return [yr,"Toyota",toyota(v)].filter(Boolean).join(" ");
+  return [yr,"Vehicle"].filter(Boolean).join(" ")}
+function findVin(t){t=String(t||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(t.length===18&&t[0]==="I")t=t.slice(1);const m=t.match(/[A-HJ-NPR-Z0-9]{17}/g)||[];return m.find(checkOk)||null}
+const pbFor=v=>fleet.find(u=>u.vin===v)||null;
+
+/* ---------- camera ---------- */
+const Z=window.ZXing,vid=$("vid");let track=null,zoom=2,hwZoom=false,running=false,lastVin="",lastAt=0,audio=null;
+const cv=document.createElement("canvas"),cx=cv.getContext("2d",{willReadFrequently:true});
+const HINTS=Z?new Map([[Z.DecodeHintType.TRY_HARDER,true],[Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.DATA_MATRIX,Z.BarcodeFormat.QR_CODE,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.CODE_128]]]):null;
+const multi=Z?new Z.MultiFormatReader():null;if(multi)multi.setHints(HINTS);
+function setZoom(z){zoom=z;document.querySelectorAll("[data-z]").forEach(b=>b.setAttribute("aria-pressed",String(+b.dataset.z===z)));
+  const caps=track&&track.getCapabilities?track.getCapabilities():{};
+  if(caps.zoom){hwZoom=true;const zz=Math.min(caps.zoom.max,Math.max(caps.zoom.min,z));track.applyConstraints({advanced:[{zoom:zz}]}).catch(()=>{});vid.style.transform="none"}
+  else{hwZoom=false;vid.style.transform=`scale(${z})`}}
+$("ctl").addEventListener("click",e=>{const b=e.target.closest("[data-z]");if(b)setZoom(+b.dataset.z)});
+$("torch").addEventListener("click",async e=>{const on=e.currentTarget.getAttribute("aria-pressed")!=="true";try{await track.applyConstraints({advanced:[{torch:on}]});e.currentTarget.setAttribute("aria-pressed",String(on))}catch(_){}});
+$("go").addEventListener("click",async()=>{
+  try{audio=new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}
+  if(!Z){$("startP").textContent="The scanner engine didn't load. Check signal and reload.";return}
+  try{const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}}});
+    vid.srcObject=st;track=st.getVideoTracks()[0];await vid.play();$("start").style.display="none";
+    const caps=track.getCapabilities?track.getCapabilities():{};if(caps.torch)$("torch").hidden=false;
+    try{await track.applyConstraints({advanced:[{focusMode:"continuous"}]})}catch(e){}
+    try{await track.applyConstraints({advanced:[{exposureMode:"continuous",pointsOfInterest:[{x:.5,y:.5}]}]})}catch(e){}
+    setZoom(2);running=true;loop()}
+  catch(e){$("startP").innerHTML=`<span class="err">Camera blocked.</span> Allow camera for this site in Settings, then reload.`}
+});
+document.addEventListener("visibilitychange",()=>{running=!document.hidden&&!!track;if(running)loop()});
+/* The box covers a share of the visible picture; map it back to camera pixels. */
+function boxRegion(){
+  const vw=vid.videoWidth,vh=vid.videoHeight,el=vid.getBoundingClientRect(),bx=$("box").getBoundingClientRect();
+  const cover=Math.max(el.width/vw,el.height/vh)*(hwZoom?1:zoom);
+  const s=Math.round(bx.width/cover*1.25);
+  return {x:Math.max(0,Math.round(vw/2-s/2)),y:Math.max(0,Math.round(vh/2-s/2)),s:Math.min(s,vw,vh)}}
+/* Outside, the camera exposes for the bright lot, so the dots sit in a dark, washed-out patch with glare on top.
+   stretch() spreads the crop's own darkest..brightest (1st..99th percentile) over 0..255, which pulls the dots
+   back out of the murk and clips small glare spots. Every frame tries stretched + inverted, then a rotating extra. */
+function lumOf(src,x,y,w,h,out){const W=Math.round(out*w/Math.max(w,h)),H=Math.round(out*h/Math.max(w,h));cv.width=W;cv.height=H;
+  cx.imageSmoothingQuality="high";cx.drawImage(src,x,y,w,h,0,0,W,H);const d=cx.getImageData(0,0,W,H).data,n=W*H,L=new Uint8ClampedArray(n);
+  for(let i=0;i<n;i++)L[i]=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8;return {L,W,H}}
+function stretch(L){const h=new Uint32Array(256);for(let i=0;i<L.length;i++)h[L[i]]++;
+  let lo=0,hi=255,a=0;const c=L.length*.01;while(lo<255&&(a+=h[lo])<c)lo++;a=0;while(hi>0&&(a+=h[hi])<c)hi--;
+  if(hi-lo<8)return L;const k=255/(hi-lo),o=new Uint8ClampedArray(L.length);for(let i=0;i<L.length;i++)o[i]=(L[i]-lo)*k;return o}
+/* 5x5 box blur (separable): smooths sensor noise and dirt specks so the binarizer sees whole dots, not grain */
+function soften(L,W,H){const t=new Uint8ClampedArray(L.length),o=new Uint8ClampedArray(L.length);
+  for(let y=0;y<H;y++){const r=y*W;for(let x=0;x<W;x++){let s=0,n=0;for(let d=-2;d<=2;d++){const xx=x+d;if(xx>=0&&xx<W){s+=L[r+xx];n++}}t[r+x]=s/n}}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0,n=0;for(let d=-2;d<=2;d++){const yy=y+d;if(yy>=0&&yy<H){s+=t[yy*W+x];n++}}o[y*W+x]=s/n}return o}
+const invert=L=>{const o=new Uint8ClampedArray(L.length);for(let i=0;i<L.length;i++)o[i]=255-L[i];return o};
+function readLum(L,W,H,dmOnly){const bmp=new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(L,W,H)));
+  try{return new Z.DataMatrixReader().decode(bmp,HINTS).getText()}catch(e){}
+  if(!dmOnly)try{return multi.decodeWithState(bmp).getText()}catch(e){}
+  return null}
+/* one luminance crop -> the VIN or null, trying stretched (inverted first: windshield dots are light-on-dark) then raw */
+function readCrop(src,x,y,w,h,out,raw,dmOnly){const {L,W,H}=lumOf(src,x,y,w,h,out),S=stretch(L),B=stretch(soften(L,W,H));
+  for(const T of raw?[invert(B),invert(S),B,S,invert(L),L]:[invert(B),invert(S),B,S]){const v=findVin(readLum(T,W,H,dmOnly));if(v)return v}return null}
+/* Forgiving aim: the code doesn't have to sit in the box. Mode 3 grabs a big area (2.6x the box), finds the busiest
+   patches (the dots) and reads a crop around each, so close-enough at any distance counts. */
+const area=document.createElement("canvas");
+function extra(r,m,out){const VW=vid.videoWidth,VH=vid.videoHeight,cen=f=>{const s=Math.min(Math.round(r.s*f),VW,VH);return [Math.max(0,Math.round(VW/2-s/2)),Math.max(0,Math.round(VH/2-s/2)),s]};
+  if(m===0){const [x,y,s]=cen(.65);return readCrop(vid,x,y,s,s,out(s),false,true)}
+  if(m===1){const [x,y,s]=cen(1.7);return readCrop(vid,x,y,s,s,out(s),false,true)}
+  if(m===2)return readCrop(vid,r.x,r.y,r.s,r.s,out(r.s),true,false);
+  const [ax,ay,as]=cen(2.6),k=Math.min(1,900/as);area.width=area.height=Math.round(as*k);area.getContext("2d").drawImage(vid,ax,ay,as,as,0,0,area.width,area.height);
+  for(const f of [.45,.3])for(const [hx,hy] of hotSpots(area,2)){const s=Math.round(area.width*f),x=Math.max(0,Math.min(area.width-s,Math.round(hx-s/2))),y=Math.max(0,Math.min(area.height-s,Math.round(hy-s/2)));
+    const v=readCrop(area,x,y,s,s,Math.max(300,Math.min(560,s*2)),false,true);if(v)return v}
+  return null}
+/* ---------- engine 2 (12/10): zxing-cpp in WebAssembly. Toyota's newer windshield labels are QR codes the old
+   engine could not read at all (tested on real lot photos: old 0 of 2,543 crops, new reads it in 0.2 s). The old
+   engine stays as the fallback if this one fails to load. ---------- */
+const W2=window.ZXingWASM,W2OPT={formats:["DataMatrix","QRCode","MicroQRCode","rMQRCode","Code39","Code128"],tryHarder:true,tryInvert:true,tryRotate:true,tryDownscale:true,maxNumberOfSymbols:4};
+const c2=document.createElement("canvas"),x2=c2.getContext("2d",{willReadFrequently:true});
+async function read2(src,x,y,w,h,out){if(!W2)return null;const k=Math.min(1,out/Math.max(w,h));c2.width=Math.round(w*k);c2.height=Math.round(h*k);
+  x2.drawImage(src,x,y,w,h,0,0,c2.width,c2.height);
+  try{for(const r of await W2.readBarcodes(x2.getImageData(0,0,c2.width,c2.height),W2OPT)){const v=findVin(r.text);if(v)return v}}catch(e){}return null}
+let frame=0,lastRead=Date.now();
+async function loop(){if(!running)return;
+  if(vid.readyState>=2&&vid.videoWidth&&!photoBusy){frame++;const r=boxRegion();
+    const out=s=>Math.max(240,Math.min(560,s*(s<300?2:1)));
+    const VW=vid.videoWidth,VH=vid.videoHeight,big=Math.min(Math.round(r.s*2.6),VW,VH);
+    /* engine 2 first: the box, and every other frame the wide area around it (forgiving aim) */
+    let v=await read2(vid,r.x,r.y,r.s,r.s,900);
+    if(!v&&frame%2)v=await read2(vid,Math.round(VW/2-big/2),Math.round(VH/2-big/2),big,big,1280);
+    if(!v)v=readCrop(vid,r.x,r.y,r.s,r.s,out(r.s),false,false);
+    /* rotating extra: tighter, wider, raw picture, then a hunt for the dots around the box */
+    if(!v)v=extra(r,frame%4,out);
+    if(v){lastRead=Date.now();if(!(v===lastVin&&Date.now()-lastAt<6000)){lastVin=v;lastAt=Date.now();hit(v)}}
+    else if(Date.now()-lastRead>5000&&!$("box").classList.contains("hit"))$("readT").textContent="Not reading? Wipe the glass with your thumb, shade it, or tap Photo"}
+  setTimeout(()=>requestAnimationFrame(loop),60)}
+
+/* ---------- Photo: the iPhone's own camera (HDR, full resolution, tap-to-focus) beats the video feed in sun ---------- */
+let photoBusy=false;
+/* ZXing's Data Matrix finder starts from the middle, so find busy spots (the dots) and crop centred on each. */
+function hotSpots(c0,max){const k=Math.min(1,600/Math.max(c0.width,c0.height)),c=document.createElement("canvas");c.width=Math.round(c0.width*k);c.height=Math.round(c0.height*k);
+  const g2=c.getContext("2d",{willReadFrequently:true});g2.drawImage(c0,0,0,c.width,c.height);
+  const w=c.width,h=c.height,d=g2.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<w*h;i++)g[i]=(d[i*4]*77+d[i*4+1]*150+d[i*4+2]*29)>>8;
+  const B=8,bw=Math.floor(w/B),bh=Math.floor(h/B),s=new Float32Array(bw*bh);
+  for(let y=1;y<bh*B;y++)for(let x=1;x<bw*B;x++){const i=y*w+x;s[((y/B)|0)*bw+((x/B)|0)]+=Math.abs(g[i]-g[i-1])+Math.abs(g[i]-g[i-w])}
+  const t=new Float32Array(bw*bh);for(let by=1;by<bh-1;by++)for(let bx=1;bx<bw-1;bx++){let a=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)a+=s[(by+dy)*bw+bx+dx];t[by*bw+bx]=a}
+  const used=new Uint8Array(bw*bh),o=[];
+  for(let n=0;n<max;n++){let m=-1,mi=-1;for(let i=0;i<t.length;i++)if(!used[i]&&t[i]>m){m=t[i];mi=i}if(mi<0||m<=0)break;
+    const bx=mi%bw,by=(mi/bw)|0;o.push([(bx+.5)*B/k,(by+.5)*B/k]);for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const yy=by+dy,xx=bx+dx;if(yy>=0&&yy<bh&&xx>=0&&xx<bw)used[yy*bw+xx]=1}}
+  return o}
+async function readPhoto(c0){const W=c0.width,H=c0.height,M=Math.min(W,H),tick=()=>new Promise(r=>setTimeout(r,0));
+  let v=await read2(c0,0,0,W,H,2400);if(v)return v;
+  for(const [x0,y0] of hotSpots(c0,6)){const s=Math.round(M*.3),x=Math.max(0,Math.min(W-s,Math.round(x0-s/2))),y=Math.max(0,Math.min(H-s,Math.round(y0-s/2)));
+    v=await read2(c0,x,y,s,s,1200);if(v)return v}
+  v=readCrop(c0,0,0,W,H,1200,true,false);if(v)return v;
+  const spots=[[W/2,H/2]].concat(hotSpots(c0,16));let i=0;
+  for(const f of [.22,.14,.31])for(const [x0,y0] of spots){const s=Math.round(M*f),x=Math.max(0,Math.min(W-s,Math.round(x0-s/2))),y=Math.max(0,Math.min(H-s,Math.round(y0-s/2)));
+    v=readCrop(c0,x,y,s,s,Math.max(360,Math.min(720,s*(s<360?2:1))),true,true);if(v)return v;if(++i%4===0){$("readT").textContent=`Reading photo… ${Math.round(100*i/(spots.length*3))}%`;await tick()}}
+  return null}
+$("photo").addEventListener("click",()=>{$("file").value="";$("file").click()});
+$("file").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];if(!f||!Z)return;photoBusy=true;$("readT").textContent="Reading photo…";
+  try{const bmp=await createImageBitmap(f),k=Math.min(1,2400/Math.max(bmp.width,bmp.height)),c0=document.createElement("canvas");c0.width=Math.round(bmp.width*k);c0.height=Math.round(bmp.height*k);
+    c0.getContext("2d").drawImage(bmp,0,0,c0.width,c0.height);const v=await readPhoto(c0);
+    if(v){lastRead=Date.now();lastVin=v;lastAt=Date.now();hit(v)}else $("readT").textContent="Couldn't read that photo. Get closer, tilt the phone off the glare, try again"}
+  catch(err){$("readT").textContent="Couldn't open that photo. Try again"}
+  photoBusy=false});
+function beep(){try{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=1760;g.gain.value=.12;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.1)}catch(e){}try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}}
+function hit(v){beep();const b=$("box");b.classList.remove("hit");void b.offsetWidth;b.classList.add("hit");
+  $("readT").textContent=`${v.slice(-6)} · ${describe(v)}${fleet.length&&!pbFor(v)?" · NO BOARD":""}`;setTimeout(()=>{b.classList.remove("hit");$("readT").textContent="Hold the dot square inside the box"},1400);addScan(v,"live")}
+
+/* ---------- scans ---------- */
+function ticketHtml(s){const v=s.vin,full=v.length===17,pb=full?pbFor(v):fleet.find(u=>u.vin.endsWith(v));const dupe=scans.filter(x=>x.vin===v).length>1;
+  const chips=[full?`<span class="chip ok">VIN checks out</span>`:`<span class="chip">Typed last ${v.length}</span>`,
+    pb?`<span class="chip">${esc(pb.board||"Production Board")} · ${esc(pb.board==="Units Ready"?pb.status:pb.cat+" · "+pb.status)}</span>`:(fleet.length&&full?`<span class="chip bad">NO BOARD · not on Production Board or Units Ready</span>`:""),
+    dupe?`<span class="chip bad">Already scanned today</span>`:""].join("");
+  return `<div class="stub"><span>${esc(s.section)}</span><span>${esc(s.time)}</span></div><div class="tb"><div class="vin">${full?esc(v.slice(0,11))+"<b>"+esc(v.slice(11))+"</b>":"<b>"+esc(v)+"</b>"}</div><div class="car">${esc(full?describe(v):(pb?pb.car:"Partial VIN"))}</div><div class="chips">${chips}</div></div>`}
+function addScan(vin,how){const d=new Date();const s={id:TODAY+"_"+d.getTime(),vin,section,how,date:TODAY,time:d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}),at:d.getTime()};
+  scans.push(s);queue.push({op:"add",scan:s});saveLocal();render();const t=$("ticket");t.className="ticket";void t.offsetWidth;t.className="ticket pop";t.innerHTML=ticketHtml(s);flush()}
+function removeScan(id){scans=scans.filter(s=>s.id!==id);queue.push({op:"del",id});saveLocal();render();flush()}
+$("list").addEventListener("click",e=>{const b=e.target.closest(".x");if(b)removeScan(b.dataset.id)});
+$("manual").addEventListener("submit",e=>{e.preventDefault();const raw=$("manualIn").value.trim().toUpperCase().replace(/[^A-Z0-9]/g,"");if(raw.length<5)return;
+  let v=raw.length>=17?findVin(raw):null;if(!v){const h=fleet.filter(u=>u.vin.endsWith(raw));v=h.length===1?h[0].vin:raw}addScan(v,"typed");$("manualIn").value=""});
+function render(){$("count").textContent=new Set(scans.map(s=>s.vin)).size;
+  if(!scans.length){$("list").innerHTML=`<p class="d">Nothing scanned yet today.</p>`;return}
+  const c={};scans.forEach(s=>c[s.vin]=(c[s.vin]||0)+1);
+  $("list").innerHTML=SECTIONS.filter(x=>scans.some(s=>s.section===x)).map(x=>{const rows=scans.filter(s=>s.section===x).sort((a,b)=>b.at-a.at).map(s=>{const pb=s.vin.length===17?pbFor(s.vin):null;
+    return `<li><span class="six">${esc(s.vin.slice(-6))}</span><span class="d">${esc(s.vin.length===17?describe(s.vin):"Typed")}${pb?" · "+esc(pb.status):(fleet.length&&s.vin.length===17?' · <span class="dup">NO BOARD</span>':"")} · ${esc(s.time)}${c[s.vin]>1?' · <span class="dup">twice</span>':""}</span><button class="x" type="button" aria-label="Remove ${esc(s.vin)}" data-id="${esc(s.id)}">×</button></li>`}).join("");
+    return `<p class="sec">${esc(x)} · ${scans.filter(s=>s.section===x).length}</p><ul class="list">${rows}</ul>`}).join("")}
+
+/* ---------- sync with the Google Sheet (Apps Script) ---------- */
+let busy=false;
+async function flush(){if(!API||busy||!queue.length){state();return}busy=true;
+  while(queue.length){const job=queue[0];let j=null;try{const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({k:KEY,...job})});j=await r.json()}catch(e){break}
+    if(j&&j.ok){queue.shift();saveLocal();refused=false}else{refused=j&&j.error==="key";break}}
+  busy=false;state()}
+let refused=false;
+function state(){const bad=!KEY||refused;$("connect").hidden=!bad;$("saveState").style.color=bad?"#ff6b6b":queue.length?"#f5b041":"";
+  $("saveState").textContent=bad?`NOT SAVING: ${scans.length} on this phone only`:queue.length?`${queue.length} waiting for signal`:"Saved to the sheet ✓"}
+$("connect").addEventListener("submit",e=>{e.preventDefault();const v=$("connectIn").value.trim(),m=v.match(/[#&?]k=([A-Za-z0-9]+)/)||v.match(/^([A-Za-z0-9]{20})$/);if(!m){$("connectIn").value="";$("connectIn").placeholder="That's not the Lot Hawk link. Use the one from the text.";return}
+  KEY=m[1];refused=false;try{localStorage.setItem("lw.k",KEY)}catch(_){}history.replaceState(null,"",location.pathname+"#k="+KEY);pull().then(flush)});
+async function pull(){if(!API)return state();try{const r=await fetch(`${API}?k=${encodeURIComponent(KEY)}&date=${TODAY}`);const j=await r.json();refused=j.error==="key";
+  if(Array.isArray(j.fleet))fleet=j.fleet;if(Array.isArray(j.scans)){const onSheet=new Set(j.scans.map(s=>s.id)),queued=new Set(queue.filter(q=>q.op==="add").map(q=>q.scan.id));
+    scans.forEach(s=>{if(!onSheet.has(s.id)&&!queued.has(s.id))queue.push({op:"add",scan:s})});const pend=new Set(queue.filter(q=>q.op==="add").map(q=>q.scan.id));j.scans.forEach(s=>{if(s.at)s.time=new Date(s.at).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})});const ids=new Set(j.scans.map(s=>s.id));scans=j.scans.concat(scans.filter(s=>pend.has(s.id)&&!ids.has(s.id)));saveLocal()}
+  render()}catch(e){}state()}
+window.addEventListener("online",flush);setInterval(flush,15000);
+render();pull().then(flush);
+}
+</script>
+</body>
+</html>
